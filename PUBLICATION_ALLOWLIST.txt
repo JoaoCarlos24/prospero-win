@@ -742,3 +742,4 @@ wine/patches/0482-rtworkq-cleanup-groups.patch
 wine/patches/0964-ntdll-ps5-retire-thread-alert-kqueues.patch
 tests/test_wine_alert_kqueue.py
 wine/patches/0949-win32u-ps5-report-the-120-hz-output-rate.patch
+wine/patches/0987-ntdll-report-hot-writes-only-beside-a-read-only-data-page.patch

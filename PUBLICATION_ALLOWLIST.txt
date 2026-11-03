@@ -199,6 +199,9 @@ wine/ps5/pw_wine_dmem.c
 wine/ps5/pw_wine_dmem.h
 tests/test_pw_wine_dmem_ps5.c
 wine/ps5/pw_wine_dmem_ps5.c
+tests/test_pw_wine_sections.c
+wine/ps5/pw_wine_sections.c
+wine/ps5/pw_wine_sections.h
 wine/patches/0101-server-realpath-into-server-memory.patch
 wine/patches/0102-server-user-shared-data-fills-a-host-page.patch
 wine/patches/0110-server-run-in-process-on-ps5.patch
@@ -652,6 +655,7 @@ wine/patches/0981-win32u-register-builtin-classes-without-waiting.patch
 tests/test_wine_builtin_classes.py
 tests/wine_builtin_classes.c
 wine/patches/0975-ntdll-clear-decommitted-pages-beside-protected-ones.patch
+wine/patches/0976-ntdll-server-ps5-small-anonymous-sections-in-direct-memory.patch
 wine/patches/0982-ntdll-ps5-high-area-as-large-as-the-kernel-grants.patch
 wine/patches/0983-ntdll-ps5-name-the-occupant-of-a-refused-reservation.patch
 wine/patches/0984-win32u-ps5-tell-windows-when-the-controller-comes-or-goes.patch

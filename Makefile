@@ -230,6 +230,7 @@ test: $(addprefix $(BUILD)/,$(TESTS)) $(BUILD)/classify_x86 $(BUILD)/dbt_differe
 	python3 tests/test_wine_directory_handles.py
 	python3 tests/test_wine_builtin_classes.py
 	python3 tests/test_wine_file_handles.py
+	python3 tests/test_wine_written_files.py
 	python3 tests/test_wine_directory_watch.py
 	python3 tests/test_wine_commit_limit.py
 	python3 tests/test_wine_fiber_stacks.py
@@ -324,6 +325,7 @@ wine-check: test
 	python3 tests/test_wine_directory_handles.py
 	python3 tests/test_wine_builtin_classes.py
 	python3 tests/test_wine_file_handles.py
+	python3 tests/test_wine_written_files.py
 	python3 tests/test_wine_directory_watch.py
 	python3 tests/test_wine_commit_limit.py
 	python3 tests/test_wine_fiber_stacks.py

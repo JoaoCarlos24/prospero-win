@@ -818,6 +818,7 @@ wine/patches/1013-ntdll-ps5-let-the-title-act-once-the-server-is-connected.patch
 wine/patches/1019-server-ps5-watch-many-directories.patch
 wine/patches/1020-ntdll-report-the-commit-limit-when-the-host-cannot-commit.patch
 wine/patches/1021-server-ps5-park-files-opened-for-writing.patch
+wine/patches/1028-ntdll-read-the-locale-environment-by-category-without-c-library-locales.patch
 wine/ps5/pw_nsiproxy_libc.c
 tests/test_pw_nsiproxy_libc.c
 wine/patches/0985-ntdll-ps5-start-hosted-drivers-without-thread-attach.patch

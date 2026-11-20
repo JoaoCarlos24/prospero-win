@@ -826,6 +826,7 @@ wine/patches/1033-ntdll-run-a-write-watched-write-beside-a-protected-page-again-
 wine/patches/1034-ntdll-step-over-an-instruction-that-needs-two-host-pages-opened.patch
 wine/patches/1035-ntdll-run-again-an-access-whose-host-page-another-thread-opened.patch
 wine/patches/1036-ntdll-ps5-turn-on-the-sub-page-fixes-on-request.patch
+wine/patches/1037-win32u-ps5-send-the-side-mouse-buttons.patch
 wine/ps5/pw_nsiproxy_libc.c
 tests/test_pw_nsiproxy_libc.c
 wine/patches/0985-ntdll-ps5-start-hosted-drivers-without-thread-attach.patch

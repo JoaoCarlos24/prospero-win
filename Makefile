@@ -223,6 +223,7 @@ test: $(addprefix $(BUILD)/,$(TESTS)) $(BUILD)/classify_x86 $(BUILD)/dbt_differe
 	python3 tests/test_package_mesa_zink.py
 	python3 tests/test_wine_runtime_manifest.py
 	python3 tests/test_wine_protect_writecopy.py
+	python3 tests/test_wine_dotlocal.py
 	python3 tests/test_wine_decommit_zero.py
 	python3 tests/test_wine_subpage_protect.py
 	python3 tests/test_wine_seh_fp_state.py
@@ -321,6 +322,7 @@ wine-check: test
 		{ echo "wine-check: no staged runtime (tools/build_wine_runtime.sh)" >&2; exit 2; }
 	python3 tests/test_wine_runtime_manifest.py
 	python3 tests/test_wine_protect_writecopy.py
+	python3 tests/test_wine_dotlocal.py
 	python3 tests/test_wine_decommit_zero.py
 	python3 tests/test_wine_subpage_protect.py
 	python3 tests/test_wine_seh_fp_state.py

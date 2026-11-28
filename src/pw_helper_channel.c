@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include "pw_helper_channel.h"
 
-#include <stdio.h>
 #include <string.h>
 
 /* Decimal digits at text[*at, length) up to max: 1 with *value and *at past
@@ -52,7 +51,23 @@ int pw_helper_question_parse(const char *text, size_t length, PwHelperQuestion *
 
 void pw_helper_answer_text(uint64_t id, int accepted, char *out, size_t size)
 {
-    if (size) snprintf(out, size, "%llu %s\n", (unsigned long long)id, accepted ? "accepted" : "expired");
+    /* The id in decimal, a space and the word; cut to size as snprintf cut
+     * it. No stdio: this is core code. */
+    char text[20 + 1 + 8 + 1 + 1], digits[20];
+    const char *word = accepted ? "accepted" : "expired";
+    size_t used = 0, count = 0, length;
+
+    if (!out || !size) return;
+    do { digits[count++] = (char)('0' + id % 10); id /= 10; } while (id);
+    while (count) text[used++] = digits[--count];
+    text[used++] = ' ';
+    length = strlen(word);
+    memcpy(text + used, word, length);
+    used += length;
+    text[used++] = '\n';
+    if (used >= size) used = size - 1;
+    memcpy(out, text, used);
+    out[used] = 0;
 }
 
 int pw_helper_say_allowed(PwHelperSayLimit *limit, uint64_t now_ms)

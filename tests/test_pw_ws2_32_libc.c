@@ -67,7 +67,7 @@ static int fake_resolve(const char *name, int family, struct pw_ws2_address answ
         if (family == AF_INET6)
             return EAI_NONAME;
         answers[0].family = AF_INET;
-        memcpy(answers[0].bytes, "\x0a\x14\x1e\x28", 4);     /* 10.20.30.40 */
+        memcpy(answers[0].bytes, "\x5d\xb8\xd8\x22", 4);     /* 93.184.216.34 */
         *found = 1;
         return 0;
     }
@@ -160,14 +160,14 @@ static void test_v4mapped(void)
      * cached one, so only the A question reaches the backend. */
     hints = hints_of(AF_INET6, SOCK_DGRAM, IPPROTO_UDP, AI_V4MAPPED | AI_ALL);
     assert(!getaddrinfo("v4only.example", NULL, &hints, &info));
-    assert(count(info) == 1 && info->ai_family == AF_INET6 && !strcmp(text(info), "::ffff:10.20.30.40"));
+    assert(count(info) == 1 && info->ai_family == AF_INET6 && !strcmp(text(info), "::ffff:93.184.216.34"));
     assert(info->ai_addrlen == sizeof(struct sockaddr_in6) && info->ai_socktype == SOCK_DGRAM && port(info) == 0);
     freeaddrinfo(info);
     assert(backend_calls == 2 && backend_family == AF_INET);
     /* AI_V4MAPPED alone gives the same when there is no IPv6 address. */
     hints = hints_of(AF_INET6, SOCK_STREAM, 0, AI_V4MAPPED);
     assert(!getaddrinfo("v4only.example", "443", &hints, &info));
-    assert(count(info) == 1 && !strcmp(text(info), "::ffff:10.20.30.40") && port(info) == 443);
+    assert(count(info) == 1 && !strcmp(text(info), "::ffff:93.184.216.34") && port(info) == 443);
     freeaddrinfo(info);
     /* A dual-stack host: its IPv6 address alone without AI_ALL, asked only
      * for the AAAA, as before AI_V4MAPPED counted; both with AI_ALL, IPv4
@@ -204,7 +204,7 @@ static void test_v4mapped(void)
     /* AI_V4MAPPED with any other family changes nothing. */
     hints = hints_of(AF_INET, SOCK_DGRAM, 0, AI_V4MAPPED);
     assert(!getaddrinfo("v4only.example", NULL, &hints, &info));
-    assert(count(info) == 1 && info->ai_family == AF_INET && !strcmp(text(info), "10.20.30.40"));
+    assert(count(info) == 1 && info->ai_family == AF_INET && !strcmp(text(info), "93.184.216.34"));
     freeaddrinfo(info);
     /* An unknown name is asked once per family, then remembered. */
     hints = hints_of(AF_INET6, SOCK_DGRAM, 0, AI_V4MAPPED | AI_ALL);

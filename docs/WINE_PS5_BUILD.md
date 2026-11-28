@@ -972,13 +972,17 @@ game (PE) -> DXVK d3d11/dxgi/d3d9/d3d8/d3d10core (PE, beside the game) -> winevu
   at least, so one can be drawn while one is shown and one waits for its
   flip. Wolfenstein: Youngblood (id Tech 6) asks for two whatever the
   surface's minimum and stopped with "getSwapchainImagesKHR failed with
-  error (VK_SUCCESS)" when it got three. From PS5_Mesa `a4b506f` the display
+  error (VK_SUCCESS)" when it got three. From PS5_Mesa `5364120` the display
   honours Mesa's `vk_x11_strict_image_count`, which Mesa's drirc gives such
-  games, and makes exactly the count asked for. Mesa matches those entries
-  by the executable's name, which it can't see under Wine on the console
-  (the process name is empty), so the game's entry also matches the
-  application name it gives Vulkan. A game that needs it and has no such
-  entry still gets three.
+  games, and makes exactly the count asked for. A game that needs it and
+  has no such entry still gets three.
+- **Process name.** Mesa matches most of its per-game entries (an image
+  count, a driver workaround, an OpenGL fix) by the executable's file name,
+  and the console gives a title no process name. The title sets
+  `MESA_PROCESS_NAME` to the file name of the program Wine runs
+  (`Youngblood_x64vk.exe`), after a launcher's chain, and logs it as
+  `PW_WINE64 process name=`. A profile's `[debug] env` or `[environment]`
+  line can still set another.
 - **DLLs.** DXVK's DLLs go beside the game, and its profile sets
   `dll_overrides` (`d3d11,dxgi=n`, `d3d9=n`, `d3d8,d3d9=n` or
   `d3d10core,d3d11,dxgi=n`). The unmodified Win32-WSI DXVK build is the one

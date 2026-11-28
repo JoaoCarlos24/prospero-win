@@ -71,4 +71,10 @@ int pw_wine_launch_split_windows(const char *text, char *storage, size_t size, c
  * C: is the prefix's drive_c and Z: the host root, as in a default prefix.
  * Returns 0, or -1 for another drive or when out is too small. */
 int pw_wine_launch_host_dir(const char *prefix, const char *windows_path, char *out, size_t size);
+
+/* The program's file name (what follows the last '\\' or '/') from the path
+ * Wine runs, as Mesa's per-application options name it ("DOOMx64vk.exe").
+ * Returns 0, or -1 when the path is NULL, ends in a separator or the name
+ * does not fit out. */
+int pw_wine_launch_process_name(const char *executable, char *out, size_t size);
 #endif

@@ -2076,8 +2076,9 @@ int main(int argc, char **argv)
 {
     static char prefix[PW_WINE_LIBRARY_PATH + PW_APP_ID_CAPACITY], desktop[24], view[8] = "window";
     static char radv_cache[PW_WINE_LIBRARY_PATH + 16];
+    static char process_name[PW_WINE_LAUNCH_PATH_MAX];
     enum { WINE64_FIXED_ENV_COUNT = 7,
-           WINE64_PROFILE_ENV_CAPACITY = 6 + PW_GAME_GRAPHICS_ENV_MAX + PW_GAME_DISPLAY_ENV_MAX +
+           WINE64_PROFILE_ENV_CAPACITY = 7 + PW_GAME_GRAPHICS_ENV_MAX + PW_GAME_DISPLAY_ENV_MAX +
                                          PW_GAME_RUNTIME_ENV_MAX + PW_GAME_VERSION_ENV_MAX + PW_GAME_CPU_ENV_MAX +
                                          PW_GAME_CLOCK_ENV_MAX +
                                          PW_GAME_DEBUG_ENV_MAX + PW_GAME_ENVIRONMENT_MAX };
@@ -2361,6 +2362,15 @@ int main(int argc, char **argv)
             PS5LOG_LOG("PW_WINE64 steam view keeps exe=%s: too long", launch.executable);
             steam_view_ready = 0;
         }
+    }
+    /* Mesa's per-application options (a game's swapchain image count, a
+     * driver workaround) name the program it runs in. Mesa asks the system
+     * for that name, which is empty in a title, so the program Wine runs
+     * (after a launcher's chain) is named here. A profile's [debug] env or
+     * [environment] line comes later and still overrides it. */
+    if (pw_wine_launch_process_name(launch.executable, process_name, sizeof(process_name)) == 0) {
+        extra[config.extra_env_count++] = (PwWineStartEnv){ "MESA_PROCESS_NAME", process_name };
+        PS5LOG_LOG("PW_WINE64 process name=%s", process_name);
     }
     /* [display] refresh and frame_rate: the video output's rate and cap, set
      * for every game, so one without a refresh line, or a bare path=

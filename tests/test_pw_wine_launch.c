@@ -178,6 +178,25 @@ static void test_host_dir(void)
     assert(pw_wine_launch_host_dir("/p", "C:\\x", NULL, sizeof(out)) == -1);
 }
 
+static void test_process_name(void)
+{
+    char out[32], small[8];
+
+    assert(pw_wine_launch_process_name("C:\\Games\\DOOM\\DOOMx64vk.exe", out, sizeof(out)) == 0 &&
+           !strcmp(out, "DOOMx64vk.exe"));
+    assert(pw_wine_launch_process_name("Z:\\data\\Youngblood_x64vk.exe", out, sizeof(out)) == 0 &&
+           !strcmp(out, "Youngblood_x64vk.exe"));
+    assert(pw_wine_launch_process_name("/data/games/AtlasFallen (VK).exe", out, sizeof(out)) == 0 &&
+           !strcmp(out, "AtlasFallen (VK).exe"));          /* spaces kept, as in the drirc name */
+    assert(pw_wine_launch_process_name("C:\\a/b\\Hades.exe", out, sizeof(out)) == 0 && !strcmp(out, "Hades.exe"));
+    assert(pw_wine_launch_process_name("game.exe", out, sizeof(out)) == 0 && !strcmp(out, "game.exe"));
+    assert(pw_wine_launch_process_name("C:\\Games\\", out, sizeof(out)) == -1);   /* no name */
+    assert(pw_wine_launch_process_name("", out, sizeof(out)) == -1);
+    assert(pw_wine_launch_process_name("C:\\DOOMx64vk.exe", small, sizeof(small)) == -1);
+    assert(pw_wine_launch_process_name(NULL, out, sizeof(out)) == -1);
+    assert(pw_wine_launch_process_name("C:\\x.exe", NULL, sizeof(out)) == -1);
+}
+
 int main(void)
 {
     test_parse();
@@ -185,8 +204,9 @@ int main(void)
     test_split();
     test_split_windows();
     test_host_dir();
+    test_process_name();
     printf("wine launch passed: launcher on no game, profile and path, overrides, refusals, "
            "cycle counts, LoadExec argv round trip, bounded storage, "
-           "argument words, working directory in the prefix\n");
+           "argument words, working directory in the prefix, process name\n");
     return 0;
 }

@@ -188,3 +188,18 @@ int pw_wine_launch_host_dir(const char *prefix, const char *windows_path, char *
     out[used] = 0;
     return 0;
 }
+
+int pw_wine_launch_process_name(const char *executable, char *out, size_t size)
+{
+    const char *name;
+    size_t length;
+
+    if (!executable || !out || !size) return -1;
+    name = executable;
+    for (const char *p = executable; *p; p++)
+        if (*p == '\\' || *p == '/') name = p + 1;
+    length = strlen(name);
+    if (!length || length >= size) return -1;
+    memcpy(out, name, length + 1);
+    return 0;
+}

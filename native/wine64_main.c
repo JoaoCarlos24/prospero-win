@@ -2145,6 +2145,7 @@ int main(int argc, char **argv)
     int scaling = PW_PRESENT_SCALE_FIT;
     PwWinePointer pointer = { 0, 0 };
     PwWineKeyboardStick keyboard_stick_state = { 0 };
+    int keyboard_stick_wait = 0;    /* after a controls swap: until the stick is back at rest */
     int (*post_input)(const PwWineInput *) = NULL;
     void (*set_pad)(const PwWinePad *) = NULL;
     /* playstation mode: the touchpad and Share, beside the gamepad */
@@ -3236,6 +3237,15 @@ int main(int argc, char **argv)
             PwGameInput swap = game_input;
             const char *label = input_label;
 
+            /* The direction keys the outgoing input's keyboard_stick holds
+             * come up too: the incoming one may have no such stick. */
+            if (!was_map)
+                count += pw_wine_keyboard_stick_step(&game_input, 0x80, 0x80, 0, &keyboard_stick_state,
+                                                     &map_events[count], PW_INPUT_MAP_EVENT_MAX - count);
+            /* And a stick held across the swap presses nothing under the
+             * incoming keyboard_stick until it is let go, as a held button
+             * does not. */
+            keyboard_stick_wait = 1;
             /* Either grammar's releases go through the backlog: one Wine
              * refuses now is posted again before anything else, so a key
              * never stays down across the swap. */
@@ -3410,7 +3420,17 @@ int main(int argc, char **argv)
                 const PwPadPs5Stick *key_stick =
                     game_input.keyboard_stick == PW_GAME_STICK_LEFT ?
                     &seen->left_stick : &seen->right_stick;
-                count += pw_wine_keyboard_stick_step(&game_input, key_stick->x, key_stick->y, 1,
+                uint8_t stick_x = key_stick->x, stick_y = key_stick->y;
+                if (keyboard_stick_wait) {
+                    /* At rest when a stick that holds nothing would press nothing. */
+                    PwWineKeyboardStick probe = { 0 };
+                    PwWineInput unused[4];
+                    if (!pw_wine_keyboard_stick_step(&game_input, stick_x, stick_y, 1, &probe, unused, 4))
+                        keyboard_stick_wait = 0;
+                    else
+                        stick_x = stick_y = 0x80;
+                }
+                count += pw_wine_keyboard_stick_step(&game_input, stick_x, stick_y, 1,
                                                     &keyboard_stick_state, &events[count],
                                                     sizeof(events) / sizeof(events[0]) - count - 1);
             }

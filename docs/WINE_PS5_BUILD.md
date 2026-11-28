@@ -968,6 +968,17 @@ game (PE) -> DXVK d3d11/dxgi/d3d9/d3d8/d3d10core (PE, beside the game) -> winevu
   saves the ID with its display settings and, reading back 0, asked on every
   start whether to reset them. A Vulkan pipeline cache saved before carries
   device ID 0 in its header and is built again once.
+- **Swapchain images.** A swapchain on the PS5's display has three images
+  at least, so one can be drawn while one is shown and one waits for its
+  flip. Wolfenstein: Youngblood (id Tech 6) asks for two whatever the
+  surface's minimum and stopped with "getSwapchainImagesKHR failed with
+  error (VK_SUCCESS)" when it got three. From PS5_Mesa `a4b506f` the display
+  honours Mesa's `vk_x11_strict_image_count`, which Mesa's drirc gives such
+  games, and makes exactly the count asked for. Mesa matches those entries
+  by the executable's name, which it can't see under Wine on the console
+  (the process name is empty), so the game's entry also matches the
+  application name it gives Vulkan. A game that needs it and has no such
+  entry still gets three.
 - **DLLs.** DXVK's DLLs go beside the game, and its profile sets
   `dll_overrides` (`d3d11,dxgi=n`, `d3d9=n`, `d3d8,d3d9=n` or
   `d3d10core,d3d11,dxgi=n`). The unmodified Win32-WSI DXVK build is the one

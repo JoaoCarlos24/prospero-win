@@ -8,7 +8,7 @@ class Flags(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    base=Path(d); root=base/'media'; bin=base/'bin'; bin.mkdir()
    lib=root/'lib'; (lib/'gstreamer-1.0').mkdir(parents=True)
-   for p in ['coreelements','app','playback','typefindfunctions','audioconvert','audioresample','videoconvertscale','isomp4','videoparsersbad','libav','deinterlace','videofilter','avi']:
+   for p in ['coreelements','app','playback','typefindfunctions','audioconvert','audioresample','videoconvertscale','isomp4','videoparsersbad','libav','deinterlace','videofilter','avi','wavparse','audioparsers','id3demux']:
     (lib/'gstreamer-1.0'/f'libgst{p}.a').write_bytes(b'target')
    (lib/'libfixture.a').write_bytes(b'target')
    pkg=bin/'pkg-config'

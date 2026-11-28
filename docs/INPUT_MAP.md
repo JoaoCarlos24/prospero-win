@@ -44,8 +44,10 @@ right_stick_speed = 1500
   In a section with `map = 1` they are written as strictly as the map's own
   lines (below), before `map = 1` as well as after it: `MODE = KEYBOARD` or
   `rumble = 050` refuses the profile.
-- These keys are refused with `map = 1`: `preset`, `mouse`, `mouse_speed`.
-  The stick lines replace `mouse` and `mouse_speed`.
+- These keys are refused with `map = 1`: `preset`, `mouse`, `mouse_speed`,
+  `keyboard_stick`, `stick_deadzone` and the four `stick_up` to `stick_right`
+  keys. The stick lines replace them: `left_stick = keys` with
+  `left_stick_keys` and `left_stick_deadzone` does what `keyboard_stick` does.
 - An old-style button value (`cross = z`, `r2 = mouse_left`, `vk:0x41`
   without `key:`) is refused with `map = 1`. Every target has the form given
   under [Targets](#targets); `none` is written the same in both grammars.

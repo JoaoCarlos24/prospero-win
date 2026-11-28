@@ -1157,6 +1157,10 @@ static void test_input_map(void)
         "[input]\ncross = space\nmap = 1\n", "[input]\ncross = none\nmap = 1\n",
         "[input]\npreset = gamepad\nmap = 1\n", "[input]\nmouse = left_stick\nmap = 1\n",
         "[input]\nmouse_speed = 900\nmap = 1\n", "[input]\nleft_stick = keys\nmap = 1\n",
+        /* the old lines' stick keys: the map has its own (left_stick = keys) */
+        "[input]\nkeyboard_stick = left_stick\nmap = 1\n", "[input]\nstick_deadzone = 25\nmap = 1\n",
+        "[input]\nstick_up = w\nmap = 1\n", "[input]\nmap = 1\nkeyboard_stick = left_stick\n",
+        "[input]\nmap = 1\nstick_deadzone = 25\n", "[input]\nmap = 1\nstick_up = w\n",
         "[input]\nmap = 1\npreset = gamepad\n", "[input]\nmap = 1\nmouse = none\n",
         "[input]\nmap = 1\nmouse_speed = 900\n",
         /* [launcher] takes a map as strictly as [input] */

@@ -486,7 +486,8 @@ static int input_field(PwGameInput *input, const uint8_t *key, size_t key_length
     if (same(key, key_length, "map")) {
         int bound = 0;
         for (size_t i = 0; i < PW_GAME_BUTTON_COUNT; i++) bound |= input->bindings[i].kind != PW_GAME_BIND_UNSET;
-        if (!allow_map || input->map.on || bound || (input->set & (SET_PRESET | SET_MOUSE | SET_SPEED)) ||
+        if (!allow_map || input->map.on || bound || input->stick_keys_set ||
+            (input->set & (SET_PRESET | SET_MOUSE | SET_SPEED | SET_KEYBOARD_STICK | SET_STICK_DEADZONE)) ||
             (input->map.seen & (1ull << MAP_SEEN_LOOSE)) || !same(v, n, "1"))
             return PW_ERR_MALFORMED;
         input->map.on = 1;

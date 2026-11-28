@@ -1,0 +1,336 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: prospero-win <prospero-win@invalid>
+Date: Sat, 28 Nov 2026 04:00:00 +0100
+Subject: [PATCH] kernelbase: Answer for the console of a program without a
+ terminal in a PS5 title.
+
+A console program that Wine starts without a terminal gets the
+window-less shell console (CONSOLE_HANDLE_SHELL_NO_WINDOW), which has no
+conhost behind it: every request to it fails, the title ones with
+ERROR_INVALID_ACCESS and the screen buffer ones on the standard handles
+with ERROR_INVALID_HANDLE. Windows would give the program a console of
+its own, and programs use it. A PS5 title is a single process and cannot
+start conhost, so .NET's Console.Title and then Console.Clear threw
+IOException ("Invalid access", "Invalid handle") and Streets of Rage 4
+(.NET Native AOT, a console program) ended at start.
+
+In a title (the starter sets WINE_PS5_NTDLL_DIR, read as kernelbase
+starts), that console now lives in the process:
+- SetConsoleTitleW keeps the title and GetConsoleTitleW returns it;
+  GetConsoleOriginalTitleW, and GetConsoleTitleW before a title is set,
+  return the start-up title (WindowTitle).
+- The standard output and error handles, while they are open and in
+  their slots, answer the screen buffer requests
+  (IOCTL_CONDRV_GET_OUTPUT_INFO, SET_OUTPUT_INFO, FILL_OUTPUT) for one
+  80x25 buffer without contents, with conhost's defaults and checks: the
+  size, window, cursor and attributes are kept, the window follows the
+  cursor, and a fill reports the cells it would fill.
+  GetConsoleScreenBufferInfo, SetConsoleCursorPosition,
+  SetConsoleTextAttribute, SetConsoleCursorInfo, SetConsoleScreenBufferSize
+  and FillConsoleOutput* succeed. The font can't be read back (its getters
+  ask the handle directly), so changing it still fails.
+- What is written to those handles still goes where they lead; they
+  have no console mode, so programs still see redirected output.
+Other requests, reading the buffer back and input, still fail. Outside a
+title nothing changes.
+---
+ dlls/kernelbase/console.c | 255 ++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 255 insertions(+)
+
+diff --git a/dlls/kernelbase/console.c b/dlls/kernelbase/console.c
+index 8f9fa585ff..57c78f3a64 100644
+--- a/dlls/kernelbase/console.c
++++ b/dlls/kernelbase/console.c
+@@ -56,6 +56,253 @@ static CRITICAL_SECTION console_section = { &critsect_debug, -1, 0, 0, 0, 0 };
+ static HANDLE console_connection;
+ static unsigned int console_flags;
+ 
++/* A console program that Wine starts without a terminal gets the window-less
++ * shell console, which has no conhost behind it, and every request to it fails.
++ * Windows would give such a program a console of its own. A PS5 title cannot
++ * start conhost (it is a single process), and programs use that console: .NET's
++ * Console.Title and Console.Clear throw when it fails, which ended Streets of
++ * Rage 4 at start. In a title (the starter sets WINE_PS5_NTDLL_DIR), the
++ * process keeps that console's title and a screen buffer without contents:
++ * the standard output and error handles answer for it, while what is written
++ * to them still goes where they lead. */
++static BOOL no_window_emulated;
++static BOOL no_window_output_ready;
++static WCHAR *no_window_title;
++static struct condrv_output_info no_window_output;
++
++static BOOL has_no_window_console(void)
++{
++    return no_window_emulated &&
++           RtlGetCurrentPeb()->ProcessParameters->ConsoleHandle == CONSOLE_HANDLE_SHELL_NO_WINDOW;
++}
++
++static BOOL is_no_window_output( HANDLE handle, DWORD code )
++{
++    OBJECT_BASIC_INFORMATION info;
++
++    if (code != IOCTL_CONDRV_GET_OUTPUT_INFO && code != IOCTL_CONDRV_SET_OUTPUT_INFO &&
++        code != IOCTL_CONDRV_FILL_OUTPUT)
++        return FALSE;
++    if (!has_no_window_console() || !handle || handle == INVALID_HANDLE_VALUE) return FALSE;
++    if (handle != GetStdHandle( STD_OUTPUT_HANDLE ) && handle != GetStdHandle( STD_ERROR_HANDLE ))
++        return FALSE;
++    /* A standard handle the program closed stays in its slot. */
++    return !NtQueryObject( handle, ObjectBasicInformation, &info, sizeof(info), NULL );
++}
++
++/* The screen buffer conhost makes for a new console: 80x25, all of it shown.
++ * Called with console_section held. */
++static void init_no_window_output(void)
++{
++    struct condrv_output_info *info = &no_window_output;
++
++    if (no_window_output_ready) return;
++    info->cursor_size       = 25;
++    info->cursor_visible    = 1;
++    info->width             = info->max_width = 80;
++    info->height            = info->max_height = 25;
++    info->win_right         = info->width - 1;
++    info->win_bottom        = info->height - 1;
++    info->attr              = FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_RED;
++    info->popup_attr        = 0xf5;
++    info->font_height       = 12;
++    info->font_weight       = FW_NORMAL;
++    info->font_pitch_family = FIXED_PITCH | FF_DONTCARE;
++    no_window_output_ready = TRUE;
++}
++
++/* conhost's scroll_to_cursor: the window follows the cursor. */
++static void scroll_no_window_to_cursor( struct condrv_output_info *buffer )
++{
++    int w = buffer->win_right - buffer->win_left + 1;
++    int h = buffer->win_bottom - buffer->win_top + 1;
++
++    if (buffer->cursor_x < buffer->win_left)
++        buffer->win_left = min( buffer->cursor_x, buffer->width - w );
++    else if (buffer->cursor_x > buffer->win_right)
++        buffer->win_left = max( buffer->cursor_x, w ) - w + 1;
++    buffer->win_right = buffer->win_left + w - 1;
++
++    if (buffer->cursor_y < buffer->win_top)
++        buffer->win_top = min( buffer->cursor_y, buffer->height - h );
++    else if (buffer->cursor_y > buffer->win_bottom)
++        buffer->win_top = max( buffer->cursor_y, h ) - h + 1;
++    buffer->win_bottom = buffer->win_top + h - 1;
++}
++
++/* The checks conhost's set_output_info makes, with nothing to draw. The font
++ * cannot be read back (its getters ask the handle directly), so it cannot be
++ * changed either. */
++static NTSTATUS set_no_window_output( const struct condrv_output_info_params *params )
++{
++    struct condrv_output_info *buffer = &no_window_output;
++    const struct condrv_output_info *info = &params->info;
++
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_FONT) return STATUS_NOT_SUPPORTED;
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_CURSOR_GEOM)
++    {
++        if (info->cursor_size < 1 || info->cursor_size > 100) return STATUS_INVALID_PARAMETER;
++        buffer->cursor_size    = info->cursor_size;
++        buffer->cursor_visible = !!info->cursor_visible;
++    }
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_CURSOR_POS)
++    {
++        if (info->cursor_x < 0 || info->cursor_x >= buffer->width ||
++            info->cursor_y < 0 || info->cursor_y >= buffer->height)
++            return STATUS_INVALID_PARAMETER;
++        buffer->cursor_x = info->cursor_x;
++        buffer->cursor_y = info->cursor_y;
++        scroll_no_window_to_cursor( buffer );
++    }
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_SIZE)
++    {
++        if (info->width < buffer->win_right - buffer->win_left + 1 ||
++            info->height < buffer->win_bottom - buffer->win_top + 1)
++            return STATUS_INVALID_PARAMETER;
++        buffer->width  = info->width;
++        buffer->height = info->height;
++        if (buffer->win_right >= info->width)
++        {
++            buffer->win_right -= buffer->win_left;
++            buffer->win_left = 0;
++        }
++        if (buffer->win_bottom >= info->height)
++        {
++            buffer->win_bottom -= buffer->win_top;
++            buffer->win_top = 0;
++        }
++        if (buffer->cursor_x >= info->width)  buffer->cursor_x = info->width - 1;
++        if (buffer->cursor_y >= info->height) buffer->cursor_y = info->height - 1;
++    }
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_ATTR) buffer->attr = info->attr;
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_POPUP_ATTR) buffer->popup_attr = info->popup_attr;
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_DISPLAY_WINDOW)
++    {
++        if (info->win_left < 0 || info->win_left > info->win_right ||
++            info->win_right >= buffer->width ||
++            info->win_top < 0 || info->win_top > info->win_bottom ||
++            info->win_bottom >= buffer->height)
++            return STATUS_INVALID_PARAMETER;
++        buffer->win_left   = info->win_left;
++        buffer->win_top    = info->win_top;
++        buffer->win_right  = info->win_right;
++        buffer->win_bottom = info->win_bottom;
++    }
++    if (params->mask & SET_CONSOLE_OUTPUT_INFO_MAX_SIZE)
++    {
++        buffer->max_width  = info->max_width;
++        buffer->max_height = info->max_height;
++    }
++    return STATUS_SUCCESS;
++}
++
++/* The cells conhost's fill_output would fill; there is nothing to fill. */
++static NTSTATUS fill_no_window_output( const struct condrv_fill_output_params *params, DWORD *filled )
++{
++    const struct condrv_output_info *buffer = &no_window_output;
++    unsigned int cells = buffer->width * buffer->height, start;
++
++    if (params->mode != CHAR_INFO_MODE_TEXT && params->mode != CHAR_INFO_MODE_ATTR &&
++        params->mode != CHAR_INFO_MODE_TEXTATTR)
++        return STATUS_INVALID_PARAMETER;
++    *filled = 0;
++    if (params->y < 0 || params->x < 0 || params->y >= buffer->height) return STATUS_SUCCESS;
++    start = min( (unsigned int)(params->y * buffer->width + params->x), cells );
++    *filled = min( (unsigned int)params->count, cells - start );
++    return STATUS_SUCCESS;
++}
++
++static BOOL no_window_output_ioctl( DWORD code, void *in_buff, DWORD in_count,
++                                    void *out_buff, DWORD out_count, DWORD *read )
++{
++    NTSTATUS status = STATUS_SUCCESS;
++    DWORD size = 0;
++
++    RtlEnterCriticalSection( &console_section );
++    init_no_window_output();
++    switch (code)
++    {
++    case IOCTL_CONDRV_GET_OUTPUT_INFO:
++        if (in_count || out_count < sizeof(no_window_output)) status = STATUS_INVALID_PARAMETER;
++        else
++        {
++            memcpy( out_buff, &no_window_output, sizeof(no_window_output) );
++            size = sizeof(no_window_output);
++        }
++        break;
++    case IOCTL_CONDRV_SET_OUTPUT_INFO:
++        if (in_count < sizeof(struct condrv_output_info_params) || out_count) status = STATUS_INVALID_PARAMETER;
++        else status = set_no_window_output( in_buff );
++        break;
++    case IOCTL_CONDRV_FILL_OUTPUT:
++    {
++        DWORD filled;
++
++        if (in_count != sizeof(struct condrv_fill_output_params) || out_count != sizeof(DWORD))
++            status = STATUS_INVALID_PARAMETER;
++        else if (!(status = fill_no_window_output( in_buff, &filled )))
++        {
++            *(DWORD *)out_buff = filled;
++            size = sizeof(DWORD);
++        }
++        break;
++    }
++    }
++    RtlLeaveCriticalSection( &console_section );
++    if (read) *read = status ? 0 : size;
++    return set_ntstatus( status );
++}
++
++static DWORD get_no_window_title( WCHAR *title, DWORD size, BOOL current_title )
++{
++    const UNICODE_STRING *start = &RtlGetCurrentPeb()->ProcessParameters->WindowTitle;
++    WCHAR *copy = NULL;
++    DWORD len = 0, count;
++
++    /* Copied under the lock, then into the caller's buffer without it. */
++    RtlEnterCriticalSection( &console_section );
++    if (current_title && no_window_title)
++    {
++        len = lstrlenW( no_window_title );
++        if ((copy = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) )))
++            memcpy( copy, no_window_title, (len + 1) * sizeof(WCHAR) );
++    }
++    RtlLeaveCriticalSection( &console_section );
++    if (current_title && len && !copy)
++    {
++        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
++        return 0;
++    }
++    if (!copy && !(current_title && len) && start->Buffer) len = start->Length / sizeof(WCHAR);
++    count = min( len, size - 1 );
++    if (count) memcpy( title, copy ? copy : start->Buffer, count * sizeof(WCHAR) );
++    title[count] = 0;
++    HeapFree( GetProcessHeap(), 0, copy );
++    if (!len) SetLastError( ERROR_SUCCESS );
++    return len;
++}
++
++static BOOL set_no_window_title( const WCHAR *title )
++{
++    DWORD len;
++    WCHAR *copy, *old;
++
++    if (!title) title = L"";
++    len = lstrlenW( title );
++    if (!(copy = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) )))
++    {
++        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
++        return FALSE;
++    }
++    memcpy( copy, title, (len + 1) * sizeof(WCHAR) );
++    RtlEnterCriticalSection( &console_section );
++    old = no_window_title;
++    no_window_title = copy;
++    RtlLeaveCriticalSection( &console_section );
++    HeapFree( GetProcessHeap(), 0, old );
++    return TRUE;
++}
++
+ #define CONSOLE_INPUT_HANDLE    0x01
+ #define CONSOLE_OUTPUT_HANDLE   0x02
+ #define CONSOLE_ERROR_HANDLE    0x04
+@@ -87,6 +334,8 @@ static BOOL console_ioctl( HANDLE handle, DWORD code, void *in_buff, DWORD in_co
+     IO_STATUS_BLOCK io;
+     NTSTATUS status;
+ 
++    if (is_no_window_output( handle, code ))
++        return no_window_output_ioctl( code, in_buff, in_count, out_buff, out_count, read );
+     if (handle == CONSOLE_HANDLE_SHELL_NO_WINDOW)
+     {
+         WARN("Incorrect access to Shell-no-window console (ioctl=%lx)\n", code);
+@@ -220,6 +469,8 @@ static DWORD get_console_title( WCHAR *title, DWORD size, BOOL current_title )
+ 
+     if (!title || !size) return 0;
+ 
++    if (has_no_window_console()) return get_no_window_title( title, size, current_title );
++
+     if (!(params = HeapAlloc( GetProcessHeap(), 0, max_size )))
+         return 0;
+ 
+@@ -1728,6 +1979,8 @@ BOOL WINAPI DECLSPEC_HOTPATCH SetConsoleTitleW( LPCWSTR title )
+ {
+     TRACE( "%s\n", debugstr_w( title ));
+ 
++    if (has_no_window_console()) return set_no_window_title( title );
++
+     return console_ioctl( RtlGetCurrentPeb()->ProcessParameters->ConsoleHandle, IOCTL_CONDRV_SET_TITLE,
+                           (void *)title, lstrlenW(title) * sizeof(WCHAR), NULL, 0, NULL );
+ }
+@@ -2358,6 +2611,8 @@ void init_console( void )
+ {
+     RTL_USER_PROCESS_PARAMETERS *params = RtlGetCurrentPeb()->ProcessParameters;
+ 
++    no_window_emulated = GetEnvironmentVariableW( L"WINE_PS5_NTDLL_DIR", NULL, 0 ) > 0;
++
+     if (params->ConsoleHandle == CONSOLE_HANDLE_SHELL)
+     {
+         HANDLE tty_in = NULL, tty_out = NULL, process = NULL;
+-- 
+2.43.0
+

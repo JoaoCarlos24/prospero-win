@@ -108,13 +108,18 @@ static int MultiByteToWideChar(int cp, DWORD flags, const char *src, int n, WCHA
 
 /* The heap: counts what is left and can fail on request. */
 static int heap_live, heap_fail_at = -1, heap_calls;
+/* What the model handed out, so that reset() can give it back: the caller
+ * of dns_info_alloc frees the entries in Wine, and nothing does here. */
+static void *heap_blocks[64];
+static size_t heap_block_count;
 static void *GetProcessHeap(void) { return NULL; }
 static void *HeapAlloc(void *heap, DWORD flags, size_t size)
 {
     (void)heap;
     if (heap_calls++ == heap_fail_at) return NULL;
     heap_live++;
-    return flags & HEAP_ZERO_MEMORY ? calloc(1, size) : malloc(size);
+    assert(heap_block_count < ARRAY_SIZE(heap_blocks));
+    return heap_blocks[heap_block_count++] = flags & HEAP_ZERO_MEMORY ? calloc(1, size) : malloc(size);
 }
 
 /* DnsQueryConfig: no configuration (failure), or n servers and a suffix. */
@@ -153,12 +158,18 @@ static DWORD DnsQueryConfig(int type, DWORD flag, const WCHAR *adapter, void *re
     }
 }
 
+#if defined(__GNUC__) && !defined(__clang__)
+/* Wine passes dns_info_alloc's size to DnsQueryConfig without setting it; GCC
+ * 15 sees the model return ERROR_MORE_DATA without writing it. */
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 /*CODE*/
 
 static IP_ADAPTER_ADDRESSES adapters[2];
 
 static void reset(void)
 {
+    while (heap_block_count) free(heap_blocks[--heap_block_count]);
     memset(adapters, 0, sizeof(adapters));
     adapters[0].AdapterName = "{0001}"; adapters[0].Next = &adapters[1];
     adapters[1].AdapterName = "{0002}";
@@ -208,6 +219,7 @@ int main(void)
     assert(dns_info_alloc(adapters, 0, 0) == ERROR_NOT_ENOUGH_MEMORY);
     reset(); dns_failure = ERROR_SUCCESS; servers_wanted = 2; heap_fail_at = 1;
     assert(dns_info_alloc(adapters, 0, 0) == ERROR_NOT_ENOUGH_MEMORY);
+    reset();
     puts("adapters without DNS passed: no DNS configuration keeps the adapters, memory failures still fail");
     return 0;
 }

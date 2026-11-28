@@ -705,6 +705,7 @@ wine/patches/0963-vkd3d-shader-hlsl-compile-ps-1-x-effect-shaders-as-ps-2-0.patc
 # Playden fork (feat/playden-ps5) only: lets `make all` audit this branch.
 # Not a decision to publish these upstream; see Playden Gitea #79.
 docs/FIRMWARE_13_60.md
+docs/audio-console-probe.md
 native/pw_title_publication_native.c
 native/pw_title_publication_native.h
 native/pw_title_publication_ps5_lock.c

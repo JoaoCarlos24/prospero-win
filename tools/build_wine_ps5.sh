@@ -96,8 +96,8 @@ MODULE_EXPORTS_COMMITS="30597512539e7edfde079cbcaf4a626bc0a948c5 e879c08a408ac17
 # FreeType draws Wine's text. It is built from a pinned release with the
 # payload SDK and linked into libfreetype.prx, which Wine's own
 # dlopen("libfreetype.so") loads through pw_wine_dl, next to ntdll.prx.
-FREETYPE_VERSION=2.13.3
-FREETYPE_SHA256=0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289
+FREETYPE_VERSION=2.15.0
+FREETYPE_SHA256=93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5
 FREETYPE_URL=https://download.savannah.gnu.org/releases/freetype/freetype-$FREETYPE_VERSION.tar.xz
 # Only what Wine's fonts need: TrueType/CFF/Type 1 outlines, Windows .fon
 # bitmaps, hinting and the two rasterisers; gzip (FreeType's own zlib copy)

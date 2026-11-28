@@ -170,9 +170,9 @@ def main() -> int:
                          f"Wine  https://gitlab.winehq.org/wine/wine  commit {'a' * 40}",
                          "wine/patches (2 patches)", f"PS5 module tools: commit {'b' * 40}",
                          "title: commit 9c0b994a048521af6fb84c73ded364504fe250e9",
-                         "FreeType 2.13.3  https://download.savannah.gnu.org/releases/freetype/"
-                         "freetype-2.13.3.tar.xz",
-                         "SHA-256 0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289",
+                         "FreeType 2.15.0  https://download.savannah.gnu.org/releases/freetype/"
+                         "freetype-2.15.0.tar.xz",
+                         "SHA-256 93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
                          "https://example.invalid/v9.9.9  release v9.9.9",
                          f"PS5_Mesa  commit {'c' * 40}", f"PS5_Vulkan  commit {'d' * 40}",
                          f"PS5_PayloadSDK  commit {'9' * 40}",

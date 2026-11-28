@@ -688,7 +688,7 @@ driver and a preloaded sink:
 
 ## Fonts
 
-`tools/build_wine_ps5.sh` builds FreeType from a pinned release (2.13.3,
+`tools/build_wine_ps5.sh` builds FreeType from a pinned release (2.15.0,
 SHA-256 checked; `PROSPERO_FREETYPE_TARBALL` names a local copy) with the
 payload SDK. The build keeps only the TrueType, CFF, Type 1 and Windows `.fon`
 drivers, the hinters, the two rasterisers and FreeType's own gzip.

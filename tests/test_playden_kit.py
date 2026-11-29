@@ -28,7 +28,7 @@ from tools.package_playden_kit import (
 
 
 WRAPPER_REVISION = "54caac176e86c60c7c407972583b491f67838ed9"
-WINE_REVISION = "3f1da268d5188852836ae2275643fa17efc4f533"
+WINE_REVISION = WRAPPER_REVISION
 HELPER_REVISION = "a8f391b269aa2394f291cd1e670afd4744e35590"
 RULE_HELPER_REVISION = "66ab4f10f9a6c6a5a42d05f1d165230c13ae2ab7"
 TITLE_RULE = {"prefix": "FAKE78", "allow_list": "/data/playden/title-rule/allow-list"}
@@ -224,7 +224,7 @@ class Fixture:
                                "url": "https://example/foundation"},
                 "sdk": {"version": "0.42", "url": "https://example/sdk"},
                 "dxvk": {"version": "2.6.2", "url": "https://example/dxvk",
-                         "archive_sha256": "17761876556afd55736cb895d184f5a1c55d43350f1b1e3b129f8d28706d7992"},
+                         "archive_sha256": "b8403a5353e942fca6568252e72bb57f87b49f4a136dd6eecb26e47e7bb33eac"},
             },
             "capabilities": ["per_game_title", "offline_bottle", "wow64_i386", "dxvk"],
         }
@@ -498,7 +498,6 @@ class PlaydenKitTests(unittest.TestCase):
         })
         self.assertNotEqual(manifest["runtime"]["artifact_revision"], WRAPPER_REVISION)
         self.assertEqual(manifest["recipe"]["version"], "1")
-        self.assertEqual(REQUIRED_PROVENANCE["wine"]["revision"], WINE_REVISION)
         self.assertEqual(manifest["variants"][0]["title_id"], "FAKE78001")
         self.assertEqual(manifest["template"]["user"], "prospero")
         paths = [entry["path"] for entry in manifest["files"]]
@@ -844,7 +843,7 @@ class PlaydenKitTests(unittest.TestCase):
         spec = json.loads(self.fixture.spec.read_text())
         spec["sources"]["wine"]["revision"] = "0" * 40
         self.fixture.spec.write_text(json.dumps(spec))
-        with self.assertRaisesRegex(KitError, "wine.*pinned revision"):
+        with self.assertRaisesRegex(KitError, "wine.*wrapper revision"):
             self.package()
 
         spec["sources"]["wine"]["revision"] = WINE_REVISION

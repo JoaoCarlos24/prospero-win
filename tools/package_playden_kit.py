@@ -93,16 +93,17 @@ TEXT_PAYLOAD_SUFFIXES = {".cfg", ".conf", ".ini", ".json", ".reg", ".txt"}
 REQUIRED_SOURCES = ("wrapper", "wine", "helper", "foundation", "sdk", "dxvk")
 REQUIRED_PROVENANCE: dict[str, dict[str, str]] = {
     "wrapper": {"baseline_revision": "54caac176e86c60c7c407972583b491f67838ed9"},
-    "wine": {"revision": "3f1da268d5188852836ae2275643fa17efc4f533"},
     "helper": {
         "revision": "a8f391b269aa2394f291cd1e670afd4744e35590",
         "base_revision": "b48b7d7236eca25c7b9dfd6c040c763ae05dde80",
     },
     "foundation": {"revision": "9c0b994a048521af6fb84c73ded364504fe250e9"},
     "sdk": {"version": "0.42"},
+    # dxvk-2.6.2-fence-fix.1.tar.gz: 2.6.2 with the shared-fence fix, from the
+    # v2.6.2-fence-fix.1 release of leolobato/dxvk.
     "dxvk": {
         "version": DXVK_VERSION,
-        "archive_sha256": "17761876556afd55736cb895d184f5a1c55d43350f1b1e3b129f8d28706d7992",
+        "archive_sha256": "b8403a5353e942fca6568252e72bb57f87b49f4a136dd6eecb26e47e7bb33eac",
     },
     # wine-mono-11.3.0-x86.tar.xz from dl.winehq.org; only with MONO_CAPABILITY.
     "mono": {
@@ -752,9 +753,12 @@ def _validate_sources(spec: dict[str, Any]) -> dict[str, Any]:
     helper = sources["helper"]
     if wrapper.get("baseline_revision") != REQUIRED_PROVENANCE["wrapper"]["baseline_revision"]:
         raise KitError("wrapper provenance does not name the tested baseline revision")
-    for name in ("wine", "foundation"):
-        if sources[name].get("revision") != REQUIRED_PROVENANCE[name]["revision"]:
-            raise KitError(f"source provenance for {name} is not the pinned revision")
+    # Wine and the title shell are built from one commit of this repository,
+    # and the shell's build manifest proves the wrapper revision.
+    if sources["wine"]["revision"] != wrapper["revision"]:
+        raise KitError("source provenance for wine is not the wrapper revision")
+    if sources["foundation"].get("revision") != REQUIRED_PROVENANCE["foundation"]["revision"]:
+        raise KitError("source provenance for foundation is not the pinned revision")
     if helper.get("revision") not in ACCEPTED_HELPER_REVISIONS:
         raise KitError("source provenance for helper is not the pinned revision")
     if helper.get("base_revision") != ACCEPTED_HELPER_REVISIONS.get(helper.get("revision")):

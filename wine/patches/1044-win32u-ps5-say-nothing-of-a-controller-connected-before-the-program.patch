@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: prospero-win <prospero-win@invalid>
+Date: Sun, 29 Nov 2026 10:00:00 +0100
+Subject: [PATCH] win32u: Say nothing of a controller a PS5 title connected
+ before the program started.
+
+Patch 0984 posts WM_DEVICECHANGE (DBT_DEVNODES_CHANGED) to the top-level
+windows when the title's count of controller connections changes. Its
+last-seen count started at 0, but the title connects the player's
+controller before Wine starts, so the count is already 1: the driver's
+first look announced a device change Windows would never send, to
+whichever windows existed by then.
+
+Usually that first look comes before the program has a window. In a new
+prefix it does not: the controller's driver is installed first, the
+driver installs the user driver on its own thread, and the program's
+main thread first waits for messages once its windows exist. A
+GameMaker game handles WM_DEVICECHANGE by enumerating DirectInput
+devices through an interface it creates only later in its start-up,
+so it read a null pointer and ended right after "Resizing swap chain..."
+(Risk of Rain Returns, at its first start).
+
+The driver now takes the title's count as its last-seen count when it
+is installed. Two threads can load the driver at once, so the first
+install sets it and a later one leaves it, which keeps a controller
+that connected in between from going untold. A controller that
+connects or disconnects later is announced as before.
+---
+ dlls/win32u/ps5drv.c | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/dlls/win32u/ps5drv.c b/dlls/win32u/ps5drv.c
+--- a/dlls/win32u/ps5drv.c
++++ b/dlls/win32u/ps5drv.c
+@@ -88,6 +88,10 @@
+ static int (*next_input)( struct ps5_input *input );
+ static int (*input_fd)(void);
+ static UINT32 (*pad_changes)(void);
++/* pad_changes() when windows were last told, or when the driver was
++ * installed; PAD_CHANGES_UNSET before that. */
++#define PAD_CHANGES_UNSET (~0u)
++static UINT32 pad_changes_seen = PAD_CHANGES_UNSET;
+ 
+ static pthread_mutex_t screen_lock = PTHREAD_MUTEX_INITIALIZER;
+ static UINT screen_width = 800, screen_height = 600;
+@@ -726,15 +730,16 @@
+  * (pw_wine_pad_changes). Windows then tells every top-level window that
+  * devices changed, through the plug and play service a title cannot run.
+  * Some games (Unreal Engine 4) only look for a lost XInput controller
+- * again when told. */
++ * again when told. A controller that was connected before the driver was
++ * installed is not a change: Windows says nothing of devices that were
++ * there when a program started. */
+ static void notify_pad_changes(void)
+ {
+-    static UINT32 seen;
+     UINT32 changes;
+ 
+     if (!pad_changes) return;
+     changes = pad_changes();
+-    if (__atomic_exchange_n( &seen, changes, __ATOMIC_RELAXED ) == changes) return;
++    if (__atomic_exchange_n( &pad_changes_seen, changes, __ATOMIC_RELAXED ) == changes) return;
+     TRACE( "gamepad connected or disconnected (%u): WM_DEVICECHANGE\n", changes );
+     NtUserPostMessage( HWND_BROADCAST, WM_DEVICECHANGE, DBT_DEVNODES_CHANGED, 0 );
+ }
+@@ -1182,6 +1187,21 @@
+     next_input = dlsym( RTLD_DEFAULT, "pw_wine_next_input" );
+     input_fd = dlsym( RTLD_DEFAULT, "pw_wine_input_fd" );
+     pad_changes = dlsym( RTLD_DEFAULT, "pw_wine_pad_changes" );
++    /* The controller the title connected before the program started counts as
++     * one change. Telling the program's windows of it at their first message
++     * wait is news Windows never sends, and a window that handles
++     * WM_DEVICECHANGE before its input is set up can crash on it (a GameMaker
++     * game enumerates DirectInput devices through an interface it has not
++     * created yet). Two threads can load the driver at once: the first to get
++     * here sets it, and a later install must not move it past a change that
++     * no window was told of. */
++    if (pad_changes)
++    {
++        UINT32 unset = PAD_CHANGES_UNSET;
++
++        __atomic_compare_exchange_n( &pad_changes_seen, &unset, pad_changes(), FALSE,
++                                     __ATOMIC_RELAXED, __ATOMIC_RELAXED );
++    }
+ #ifdef SONAME_LIBVULKAN
+     release_display = dlsym( RTLD_DEFAULT, "pw_wine_release_display" );
+ #endif
+-- 
+2.43.0
+

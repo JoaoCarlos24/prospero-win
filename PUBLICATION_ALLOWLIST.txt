@@ -352,6 +352,7 @@ tests/test_pw_wine_cwd.c
 tests/test_pw_wine_cwd_listing.c
 tests/test_wine_lookup_misses.py
 tests/test_wine_root_directory.py
+tests/test_wine_pad_notice.py
 wine/ps5/pw_wine_cwd.c
 wine/ps5/pw_wine_cwd.h
 wine/ps5/pw_wine_cwd_libc.c
@@ -888,5 +889,6 @@ wine/patches/1032-server-ps5-report-zero-debug-registers-on-request.patch
 wine/patches/1016-ntdll-convert-the-received-tos-and-ttl-control-messages-the-bsds-send.patch
 wine/patches/1023-kernelbase-ps5-answer-module-queries-about-the-launcher-helper.patch
 wine/patches/1043-kernelbase-ps5-answer-for-the-console-of-a-program-without-a-terminal.patch
+wine/patches/1044-win32u-ps5-say-nothing-of-a-controller-connected-before-the-program.patch
 tests/test_wine_console_title.py
 tests/wine_console_title.c

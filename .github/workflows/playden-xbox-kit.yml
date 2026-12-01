@@ -23,7 +23,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       WORK: ${{ github.workspace }}/work
-      STAGE: ${{ inputs.stage || 'inspect' }}
+      STAGE: ${{ inputs.stage || 'kit' }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -23,7 +23,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       WORK: ${{ github.workspace }}/work
-      STAGE: ${{ inputs.stage || 'kit' }}
+      STAGE: ${{ inputs.stage || 'inspect' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +69,9 @@ jobs:
           print("kit_id", m["kit_id"], "runtime", m["runtime"]["bundle_id"], m["runtime"]["artifact_revision"])
           print("sources", json.dumps(m["sources"], indent=1))
           print("variants", json.dumps(m["variants"], indent=1)[:4000])
+          import pathlib
+          for name in pathlib.Path(sys.argv[1]).parent.glob("titles/*/native-title-build.json"):
+              print(name, open(name).read()[:6000])
           for entry in m["files"]:
               p = entry["path"]
               if p.endswith(("eboot.bin", "ntdll.prx", "lapy.elf", "lapy-manifest.json", "param.json")):

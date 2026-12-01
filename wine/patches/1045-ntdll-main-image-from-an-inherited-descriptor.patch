@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: prospero-win <prospero-win@invalid>
+Date: Mon, 30 Nov 2026 10:00:00 +0100
+Subject: [PATCH] ntdll: Map the main image from a descriptor named in
+ WINE_DLL_FILE_MAP.
+
+Microsoft Store (MSIXVC) games keep their executables encrypted on disk.
+The title decrypts them into anonymous shared memory at launch
+(src/pw_xvc.c) and names each descriptor with the NT path Wine opens:
+WINE_DLL_FILE_MAP="fd:\??\Z:\data\...\Game.exe|...". open_main_image
+creates the image section from that descriptor instead of the file, so
+the plaintext never reaches /data. Without the variable nothing changes.
+
+Ported from Nexus Wine (domsvoboda/nexus-wine, dlls/ntdll/unix/loader.c),
+where Xodus uses the same variable on Linux.
+
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 454279b..af0028a 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -86,6 +86,7 @@
+ #include "winioctl.h"
+ #include "winternl.h"
+ #include "unix_private.h"
++#include "locale_private.h"
+ #include "wine/list.h"
+ #include "wine/debug.h"
+ 
+@@ -1066,6 +1067,70 @@ static inline char *prepend_build_dir_path( char *ptr, const char *ext, const ch
+ }
+ 
+ 
++/***********************************************************************
++ *           open_mapped_dll_file
++ */
++static NTSTATUS open_mapped_dll_file( const UNICODE_STRING *nt_name, HANDLE *mapping )
++{
++    const char *value = getenv( "WINE_DLL_FILE_MAP" );
++    const char *entry, *sep, *end;
++    char *utf8_name;
++    unsigned int allocLen;
++    NTSTATUS status;
++
++    if (!value || !*value) return STATUS_DLL_NOT_FOUND;
++
++    if ((status = utf8_wcstombs_size(nt_name->Buffer, nt_name->Length / sizeof(WCHAR), &allocLen)))
++    {
++        return status;
++    }
++    utf8_name = alloca(allocLen);
++    if ((status = utf8_wcstombs(utf8_name, allocLen, &allocLen, nt_name->Buffer, nt_name->Length / sizeof(WCHAR))))
++    {
++        return status;
++    }
++
++    for (entry = value; *entry; entry = *end ? end + 1 : end)
++    {
++        HANDLE handle;
++        LARGE_INTEGER size;
++        size_t len;
++        int fd = 0;
++        const char *p;
++
++        end = strchr( entry, '|' );
++        if (!end) end = entry + strlen( entry );
++        if (end == entry) continue;
++
++        sep = strchr( entry, ':' );
++        if (!sep || sep >= end) continue;
++
++        for (p = entry; p < sep; p++)
++        {
++            if (*p < '0' || *p > '9')
++            {
++                fd = -1;
++                break;
++            }
++            fd = fd * 10 + (*p - '0');
++        }
++        if (fd < 0 || sep == entry || sep + 1 == end) continue;
++        len = end - sep - 1;
++        if (len != allocLen || strncmp( sep + 1, utf8_name, len )) continue;
++
++        if ((status = wine_server_fd_to_handle( fd, GENERIC_READ | SYNCHRONIZE, 0, &handle ))) return status;
++
++        size.QuadPart = 0;
++        status = NtCreateSection( mapping, STANDARD_RIGHTS_REQUIRED | SECTION_QUERY |
++                                  SECTION_MAP_READ | SECTION_MAP_EXECUTE,
++                                  NULL, &size, PAGE_EXECUTE_READ, SEC_IMAGE, handle );
++        NtClose( handle );
++        return status;
++    }
++    return STATUS_DLL_NOT_FOUND;
++}
++
++
+ /***********************************************************************
+  *	open_dll_file
+  *
+@@ -1438,6 +1503,20 @@ static NTSTATUS open_main_image( UNICODE_STRING *nt_name, void **module, SECTION
+     if (loadorder == LO_DISABLED) NtTerminateProcess( GetCurrentProcess(), STATUS_DLL_NOT_FOUND );
+ 
+     InitializeObjectAttributes( &attr, nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
++    status = open_mapped_dll_file( nt_name, &mapping );
++    if (!status)
++    {
++        status = virtual_map_module( mapping, module, &size, info, 0, 0, machine );
++        if (status == STATUS_IMAGE_MACHINE_TYPE_MISMATCH && info->ComPlusNativeReady)
++        {
++            info->Machine = is_machine_64bit( native_machine ) ? IMAGE_FILE_MACHINE_AMD64 : native_machine;
++            status = STATUS_SUCCESS;
++        }
++        NtClose( mapping );
++        return status;
++    }
++    if (status != STATUS_DLL_NOT_FOUND) return status;
++
+     if (get_nt_and_unix_names( &attr, &true_nt_name, &unix_name, FILE_OPEN, FALSE )) return STATUS_DLL_NOT_FOUND;
+ 
+     status = open_dll_file( unix_name, &attr, &mapping );

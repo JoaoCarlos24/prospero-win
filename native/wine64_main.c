@@ -44,6 +44,7 @@
 #include "../src/pw_input_switch.h"
 #include "../src/pw_invite_prompt.h"
 #include "../src/pw_steam_view.h"
+#include "../src/pw_xbox_launch.h"
 #include "pw_data_mount.h"
 #include "pw_file_limits.h"
 #include "pw_helper_ps5.h"
@@ -1909,6 +1910,25 @@ static int set_env(const char *name, const char *value)
     return setenv(name, value, 1);
 }
 
+/* Anonymous memory for a decrypted Microsoft Store image (src/pw_xvc.h): it
+ * never reaches /data. SHM_ANON as Wine's server uses it (patch 0730), else a
+ * named object unlinked at once. */
+static PwXboxLaunch xbox_launch;   /* a Microsoft Store game's decrypted images and relay */
+
+static int xbox_anonymous_fd(void *opaque)
+{
+    char name[64];
+    int fd;
+
+    (void)opaque;
+#ifdef SHM_ANON
+    if ((fd = shm_open(SHM_ANON, O_RDWR, 0600)) >= 0) return fd;
+#endif
+    snprintf(name, sizeof(name), "/pw-xvc-%d-%u", (int)getpid(), arc4random());
+    if ((fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600)) >= 0) shm_unlink(name);
+    return fd;
+}
+
 struct thread_start { void (*entry)(void *); void *arg; };
 
 static void *thread_trampoline(void *opaque)
@@ -2324,6 +2344,27 @@ int main(int argc, char **argv)
             pw_diagnostics_close("per-game-executable-refused");
             return 1;
         }
+        /* A Microsoft Store game exported by the companion: its executables
+         * stay encrypted on disk, and the phone licenses each launch
+         * (src/pw_xbox_launch.h). Every other game passes through. */
+        {
+            static const PwXboxLaunchOps xbox_ops = { xbox_anonymous_fd, set_env, pw_xbox_bridge_content_key, NULL };
+            char xbox_error[256] = "";
+            const int xbox = pw_xbox_launch_prepare(&xbox_launch, executable_path, launch.executable,
+                                                    sizeof(launch.executable), &xbox_ops, xbox_error,
+                                                    sizeof(xbox_error));
+
+            if (xbox == PW_XBOX_FAILED) {
+                PS5LOG_LOG("PW_WINE64 microsoft store launch refused: %s", xbox_error);
+                (void)pw_title_session_failed(&title_session, 0, 0);
+                pw_title_session_close(&title_session);
+                pw_diagnostics_close("microsoft-store-launch-refused");
+                return 1;
+            }
+            if (xbox == PW_XBOX_READY)
+                PS5LOG_LOG("PW_WINE64 microsoft store root=%s images=%zu relay=%u exe=%s", xbox_launch.root,
+                           xbox_launch.images.count, xbox_launch.relay.port, launch.executable);
+        }
         /* The profile describes the program the title was prepared for, and a
          * launcher can start one built differently: a 64-bit game from a 32-bit
          * launcher, an OpenGL game beside a Direct3D one. */
@@ -2428,7 +2469,14 @@ int main(int argc, char **argv)
          * overrides such as DXVK when composing it. */
         int overrides_status = pw_app_profile_effective_dll_overrides(
             &game->app, effective_dll_overrides, sizeof(effective_dll_overrides));
-        if (overrides_status == PW_OK && effective_dll_overrides[0])
+        if (overrides_status == PW_OK && xbox_launch.active && xbox_launch.dll_overrides[0]) {
+            /* Nexus's XGameRuntime beside the program, ahead of Wine's builtins. */
+            static char xbox_overrides[sizeof(effective_dll_overrides) + sizeof(xbox_launch.dll_overrides) + 1];
+
+            snprintf(xbox_overrides, sizeof(xbox_overrides), "%s%s%s", effective_dll_overrides,
+                     effective_dll_overrides[0] ? ";" : "", xbox_launch.dll_overrides);
+            extra[config.extra_env_count++] = (PwWineStartEnv){ "WINEDLLOVERRIDES", xbox_overrides };
+        } else if (overrides_status == PW_OK && effective_dll_overrides[0])
             extra[config.extra_env_count++] = (PwWineStartEnv){ "WINEDLLOVERRIDES", effective_dll_overrides };
         else if (overrides_status != PW_OK) {
             PS5LOG_LOG("PW_WINE64 DLL overrides refused: %s", game->app.id);

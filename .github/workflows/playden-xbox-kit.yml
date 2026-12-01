@@ -97,7 +97,7 @@ jobs:
           full=$(git rev-parse --verify "$rev^{commit}")
           echo "KIT_REVISION=$full" >> "$GITHUB_ENV"
           # Our commits sit on top of the revision Playden pins; move them onto the kit's.
-          base=$(git merge-base HEAD upstream/main)
+          base=f3173025d9ffe5ab68488b2b53ceca5022e8bb66   # the revision these commits were written on
           if [ "$base" != "$full" ]; then
             git -c user.name=ci -c user.email=ci@invalid rebase --onto "$full" "$base"
           fi

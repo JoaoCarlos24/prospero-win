@@ -48,7 +48,7 @@ jobs:
           for asset in release["assets"]:
               print(" ", asset["name"], asset["size"])
           PY
-          gh release download --repo leolobato/playden-ps5 "$(jq -r .tag_name release-api.json)" -p release.json -D .
+          gh release download --repo leolobato/playden-ps5 "$(jq -r .tag_name release-api.json)" -p playden-update.json -D . && mv playden-update.json release.json
           cat release.json
           asset=$(jq -r .kit.asset release.json)
           gh release download --repo leolobato/playden-ps5 "$(jq -r .tag_name release-api.json)" -p "$asset" -D .

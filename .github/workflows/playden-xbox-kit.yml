@@ -148,6 +148,15 @@ jobs:
           git -C .deps/prx-foundation checkout -q e879c08a408ac17186b4736d86f67bcc1aa9dab8 ||
             git -C .deps/prx-foundation checkout -q 30597512539e7edfde079cbcaf4a626bc0a948c5
           git -C .deps/prx-foundation log --oneline -1
+          # Its converter, built as tools/build_native.sh builds the title foundation's (system zlib here).
+          native=.deps/prx-foundation/tooling/native
+          ls "$native"
+          mkdir -p .deps/prx-foundation/build/host
+          clang++-18 -std=c++20 -O2 -Wall -Wextra \
+            "$native/native_app_builder.cpp" "$native/self_container.cpp" \
+            "$native/elf_object.cpp" "$native/sce_module_writer.cpp" -lz \
+            -o .deps/prx-foundation/build/host/ps5-native-tool
+          ls -la .deps/prx-foundation/build/host/ps5-native-tool
 
       - name: Wine for the PS5 (ntdll.prx)
         if: env.STAGE == 'wine' || env.STAGE == 'kit'
